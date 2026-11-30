@@ -190,6 +190,13 @@ def page_404(request, exception):
 
 
 
+import logging
+from django.conf import settings
+from django.contrib.auth import get_user_model
+
+log = logging.getLogger("django")
+
+
 def admin_login(request):
     if request.method == "POST":
         username = request.POST.get("username")
@@ -199,18 +206,33 @@ def admin_login(request):
             messages.error(request, "Both fields are required.")
             return render(request, "authenticate/login.html")
 
+        # ---- TEMPORARY DEBUG (remove after fixing) ----
+        try:
+            db = settings.DATABASES["default"]
+            U = get_user_model()
+            u = U.objects.filter(username=username).first()
+            log.error(
+                "LOGIN DEBUG host=%s name=%s settings=%s backends=%s user_exists=%s staff=%s pw_ok=%s count=%s",
+                db.get("HOST"), db.get("NAME"),
+                settings.SETTINGS_MODULE, settings.AUTHENTICATION_BACKENDS,
+                bool(u), getattr(u, "is_staff", None),
+                u.check_password(password) if u else None,
+                U.objects.count(),
+            )
+        except Exception as e:
+            log.error("LOGIN DEBUG failed: %r", e)
+        # ------------------------------------------------
+
         user = authenticate(request, username=username, password=password)
 
-        if user is not None and user.is_staff:  # only staff users
+        if user is not None and user.is_staff:
             login(request, user)
             messages.success(request, f"Welcome {user.username}!")
-            print("login sucesfull")
-            return redirect("admin-dashboard")  # change this to your dashboard URL
+            return redirect("admin-dashboard")
         else:
             messages.error(request, "Invalid credentials or not an admin.")
 
     return render(request, "authenticate/login.html")
-
 
 @login_required(login_url="admin_login")
 def admin_logout(request):
